@@ -490,7 +490,7 @@ export const ProjectDashboard: React.FC<{ project: Project; onBack: () => void; 
         handleSave(prev => ({ phasesData: { ...prev.phasesData, [docId]: { ...(prev.phasesData[docId] || {}), attachments: (prev.phasesData[docId]?.attachments || []).filter(a => a.name !== fileName) } } }));
     }, [handleSave]);
 
-    const handleSetGenerationMode = (mode: 'manual' | 'automatic') => handleSave({ generationMode: mode, isPlanSelected: true });
+    const handleSetGenerationMode = useCallback((mode: 'manual' | 'automatic') => handleSave({ generationMode: mode, isPlanSelected: true }), [handleSave]);
 
     const handleBasicPlan = useCallback(async () => {
         if (isBasicPlanRunning || isProcessingRef.current) return;
@@ -630,7 +630,7 @@ export const ProjectDashboard: React.FC<{ project: Project; onBack: () => void; 
         }
     }, [projectData, handleSave, handleTabChange]);
 
-    const handleUpdateTask = (taskId: string, update: Partial<Task>) => {
+    const handleUpdateTask = useCallback((taskId: string, update: Partial<Task>) => {
         handleSave(prev => {
             const newTasks = prev.tasks.map(t => t.id === taskId ? { ...t, ...update } : t);
             const updatedTask = newTasks.find(t => t.id === taskId);
@@ -666,9 +666,9 @@ export const ProjectDashboard: React.FC<{ project: Project; onBack: () => void; 
             }
             return { tasks: newTasks, milestones: newMilestones, notifications: newNotifications };
         });
-    };
+    }, [handleSave]);
 
-    const handleUpdateMilestone = (mId: string, update: Partial<Milestone>) => {
+    const handleUpdateMilestone = useCallback((mId: string, update: Partial<Milestone>) => {
         handleSave(prev => {
             const newMilestones = prev.milestones.map(m => m.id === mId ? { ...m, ...update } : m);
             const updatedMilestone = newMilestones.find(m => m.id === mId);
@@ -686,7 +686,15 @@ export const ProjectDashboard: React.FC<{ project: Project; onBack: () => void; 
 
             return { milestones: newMilestones, tasks: newTasks };
         });
-    };
+    }, [handleSave]);
+
+    const handleUpdateTeam = useCallback((newTeam: any, newOwnerId?: string) => {
+        handleSave(prev => ({ team: newTeam, ownerId: newOwnerId || prev.ownerId }));
+    }, [handleSave]);
+
+    const handleUpdateDocument = useCallback((id: string, status: string) => {
+        handleSave(p => ({ documents: p.documents.map(d => d.id === id ? { ...d, status } : d) }));
+    }, [handleSave]);
 
     const [isEstimatingCosts, setIsEstimatingCosts] = useState(false);
 
@@ -843,11 +851,10 @@ export const ProjectDashboard: React.FC<{ project: Project; onBack: () => void; 
                 display: 'flex', 
                 justifyContent: 'space-between', 
                 alignItems: 'center',
-                background: 'var(--card-background)',
+                background: 'rgba(20, 30, 48, 0.94)',
                 padding: '1.5rem',
                 borderRadius: 'var(--radius)',
-                border: '1px solid var(--card-border)',
-                backdropFilter: 'blur(12px)'
+                border: '1px solid var(--card-border)'
             }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '1.5rem' }}>
                     <button onClick={onBack} className="button" style={{ borderRadius: '50%', width: '40px', height: '40px', padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -1120,7 +1127,7 @@ export const ProjectDashboard: React.FC<{ project: Project; onBack: () => void; 
                 <DocumentsView 
                     project={projectData} 
                     documents={projectData.documents} 
-                    onUpdateDocument={(id, status) => handleSave(p => ({ documents: p.documents.map(d => d.id === id ? { ...d, status } : d) }))} 
+                    onUpdateDocument={handleUpdateDocument} 
                     phasesData={projectData.phasesData} 
                     onOpenExportModal={() => setIsExportModalOpen(true)}
                 />
@@ -1130,7 +1137,7 @@ export const ProjectDashboard: React.FC<{ project: Project; onBack: () => void; 
                 <ProjectTrackingView 
                     project={projectData} onUpdateTask={handleUpdateTask} 
                     onUpdateMilestone={handleUpdateMilestone} 
-                    onUpdateTeam={(newTeam, newOwnerId) => handleSave({ team: newTeam, ownerId: newOwnerId || projectData.ownerId })} 
+                    onUpdateTeam={handleUpdateTeam} 
                     onUpdateProject={handleSave} onTaskClick={setSelectedTask} currentUser={currentUser} 
                     onEstimateCosts={handleEstimateCosts} isEstimating={isEstimatingCosts}
                 />

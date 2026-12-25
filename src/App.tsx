@@ -9,7 +9,6 @@ import { NewProjectModal } from './components/NewProjectModal';
 import { DeleteProjectConfirmationModal } from './components/DeleteProjectConfirmationModal';
 import { ClearAllConfirmationModal } from './components/ClearAllConfirmationModal';
 import { HelpModal } from './components/HelpModal';
-import { GlobalStyles } from './styles/GlobalStyles';
 import { DEFAULT_SPRINTS, TEMPLATES, DEFAULT_DOCUMENTS } from './constants/projectData';
 import {
     DEFAULT_HARNESS_TASKS,
@@ -30,7 +29,7 @@ import * as authService from './utils/authService';
 import { subscribeToUpdates, notifyUpdate } from './utils/syncService';
 import { getDefaultResourceAllocations } from './constants/raciDefaults';
 import { Project, Task, Notification, User } from './types';
-import { saveProjectsToDB, loadProjectsFromDB, migrateFromLocalStorage, subscribeToRemoteChanges, deleteProjectFromDB, deleteAllProjectsFromDB } from './utils/storage';
+import { saveProjectsToDB, saveSingleProjectToDB, scheduleProjectSave, flushPendingSaves, cancelPendingProjectSave, loadProjectsFromDB, migrateFromLocalStorage, subscribeToRemoteChanges, deleteProjectFromDB, deleteAllProjectsFromDB } from './utils/storage';
 import { LlmProviderModal } from './components/LlmProviderModal';
 import { syncLlmSettingsFromServer, applyUserApiKey } from './utils/llmStorage';
 
@@ -241,10 +240,8 @@ const App = () => {
   const saveProjectsToStorage = useCallback(async (updatedProjects: Project[]) => {
     try {
       isInternalUpdate.current = true;
-      // Save to IndexedDB and Firestore (if online)
       await saveProjectsToDB(updatedProjects, currentUser?.id);
       notifyUpdate();
-      // Reset guard after short delay
       setTimeout(() => { isInternalUpdate.current = false; }, 500);
     } catch (e: unknown) {
       console.error("Failed to save projects to DB:", e);
@@ -390,25 +387,37 @@ const App = () => {
         voiItems: DEFAULT_VOI_ITEMS,
         consistencyIssues: DEFAULT_CONSISTENCY_ISSUES,
     };
-    const updatedProjects = [...projects, newProject];
-    setProjects(updatedProjects);
-    saveProjectsToStorage(updatedProjects);
+    setProjects(prev => [...prev, newProject]);
+    isInternalUpdate.current = true;
+    saveSingleProjectToDB(newProject)
+      .then(() => {
+        notifyUpdate();
+        setTimeout(() => { isInternalUpdate.current = false; }, 500);
+      })
+      .catch(e => {
+        console.error("Failed to persist new project:", e);
+        isInternalUpdate.current = false;
+      });
     
     handleSelectProject(newProject);
     setIsSettingUp(false);
     logAction('Create Project', newProject.name, { newProject: newProject.id });
-  }, [currentUser, projects, saveProjectsToStorage]);
+  }, [currentUser]);
   
   const handleSaveProject = useCallback((updatedProject: Project) => {
-    setProjects(prevProjects => {
-        const updatedProjects = prevProjects.map(p => p.id === updatedProject.id ? updatedProject : p);
-        saveProjectsToStorage(updatedProjects);
-        return updatedProjects;
+    setProjects(prevProjects =>
+      prevProjects.map(p => p.id === updatedProject.id ? updatedProject : p)
+    );
+    scheduleProjectSave(updatedProject, () => {
+      isInternalUpdate.current = true;
+      notifyUpdate();
+      setTimeout(() => { isInternalUpdate.current = false; }, 500);
     });
-    logAction('Save Project', updatedProject.name, { projectId: updatedProject.id });
-  }, [saveProjectsToStorage]);
+  }, []);
 
   const handleLogout = async () => {
+    await flushPendingSaves();
+    cancelPendingProjectSave();
     await authService.logout();
     setCurrentUser(null);
     setSelectedProjectId(null);
@@ -463,19 +472,15 @@ const App = () => {
 
   if (isAuthLoading) {
       return (
-          <>
-            <style>{GlobalStyles}</style>
-            <div style={{height: '100vh', display: 'flex', justifyContent: 'center', alignItems: 'center', flexDirection: 'column'}}>
-                <div className="spinner" style={{width: '50px', height: '50px'}}></div>
-                <p style={{marginTop: '1rem', color: 'var(--secondary-text)'}}>Establishing Secure Uplink...</p>
-            </div>
-          </>
+          <div style={{height: '100vh', display: 'flex', justifyContent: 'center', alignItems: 'center', flexDirection: 'column'}}>
+              <div className="spinner" style={{width: '50px', height: '50px'}}></div>
+              <p style={{marginTop: '1rem', color: 'var(--secondary-text)'}}>Establishing Secure Uplink...</p>
+          </div>
       );
   }
 
   return (
     <>
-        <style>{GlobalStyles}</style>
 
         {!currentUser ? (
             <AuthView onLogin={advanceUserToPipeline} />

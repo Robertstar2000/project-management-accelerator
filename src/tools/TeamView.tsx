@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { Project, User } from '../types';
 import { parseRolesFromMarkdown } from '../utils/be-logic';
 
@@ -8,11 +8,67 @@ interface TeamAssignmentsViewProps {
     currentUser: User;
 }
 
-export const TeamAssignmentsView: React.FC<TeamAssignmentsViewProps> = ({ project, onUpdateTeam, currentUser }) => {
-    const teamAssignments = useMemo(() => project.team || [], [project.team]);
+const createTeamMemberId = () => `team-${crypto.randomUUID()}`;
+
+export const TeamAssignmentsView: React.FC<TeamAssignmentsViewProps> = React.memo(({ project, onUpdateTeam, currentUser }) => {
+    const [draftTeam, setDraftTeam] = useState<any[] | null>(null);
+    const [prevProjectId, setPrevProjectId] = useState(project.id);
+    if (project.id !== prevProjectId) {
+        setPrevProjectId(project.id);
+        setDraftTeam(null);
+    }
+    const localTeam = draftTeam ?? (project.team || []);
+
     const [newRoleName, setNewRoleName] = useState('');
     const [newMemberName, setNewMemberName] = useState('');
     const [newMemberEmail, setNewMemberEmail] = useState('');
+
+    const onUpdateTeamRef = useRef(onUpdateTeam);
+    const commitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const draftTeamRef = useRef<any[] | null>(draftTeam);
+
+    useEffect(() => {
+        onUpdateTeamRef.current = onUpdateTeam;
+    }, [onUpdateTeam]);
+
+    useEffect(() => {
+        draftTeamRef.current = draftTeam;
+    }, [draftTeam]);
+
+    // Flush pending edits on unmount
+    useEffect(() => {
+        return () => {
+            if (commitTimerRef.current) {
+                clearTimeout(commitTimerRef.current);
+                if (draftTeamRef.current) {
+                    onUpdateTeamRef.current(draftTeamRef.current);
+                }
+            }
+        };
+    }, []);
+
+    const flushTeamUpdate = useCallback(() => {
+        if (commitTimerRef.current) {
+            clearTimeout(commitTimerRef.current);
+            commitTimerRef.current = null;
+        }
+        if (draftTeamRef.current) {
+            const pending = draftTeamRef.current;
+            setDraftTeam(null);
+            onUpdateTeamRef.current(pending);
+        }
+    }, []);
+
+    const scheduleTeamUpdate = useCallback((updated: any[]) => {
+        if (commitTimerRef.current) {
+            clearTimeout(commitTimerRef.current);
+        }
+        commitTimerRef.current = setTimeout(() => {
+            commitTimerRef.current = null;
+            setDraftTeam(null);
+            onUpdateTeamRef.current(updated);
+        }, 300);
+    }, []);
 
     const extractedRoles = useMemo(() => {
         const resourceDoc = project.documents?.find(d => d.title === 'Resources & Skills List');
@@ -24,29 +80,32 @@ export const TeamAssignmentsView: React.FC<TeamAssignmentsViewProps> = ({ projec
         return Array.from(new Set((project.tasks || []).map(t => t.role).filter(Boolean)));
     }, [project.tasks]);
 
-    // Auto-synchronize extracted/task roles into project.team if missing
+    // Auto-synchronize extracted/task roles into project.team if missing (only when roles actually change)
     useEffect(() => {
-        const existingRoles = new Set(teamAssignments.map(m => m.role));
+        const currentTeam = project.team || [];
+        const existingRoles = new Set(currentTeam.map(m => m.role));
         const allIdentifiedRoles = Array.from(new Set([...extractedRoles, ...taskRoles]));
         const missingRoles = allIdentifiedRoles.filter(r => r && !existingRoles.has(r));
 
         if (missingRoles.length > 0) {
             const additions = missingRoles.map(role => ({
-                userId: `team-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+                userId: createTeamMemberId(),
                 role,
                 name: '',
                 email: ''
             }));
-            onUpdateTeam([...teamAssignments, ...additions]);
+            const merged = [...currentTeam, ...additions];
+            onUpdateTeamRef.current(merged);
         }
-    }, [extractedRoles, taskRoles, teamAssignments, onUpdateTeam]);
+    }, [extractedRoles, taskRoles, project.id, project.team]);
 
     const handleAssignmentChange = (index: number, field: string, value: string) => {
-        const newAssignments = [...teamAssignments];
-        if (newAssignments[index]) {
-            newAssignments[index] = { ...newAssignments[index], [field]: value };
-            onUpdateTeam(newAssignments);
-        }
+        const base = draftTeam ?? (project.team || []);
+        if (!base[index]) return;
+        const next = [...base];
+        next[index] = { ...next[index], [field]: value };
+        setDraftTeam(next);
+        scheduleTeamUpdate(next);
     };
 
     const handleAddMember = (e: React.FormEvent) => {
@@ -54,13 +113,16 @@ export const TeamAssignmentsView: React.FC<TeamAssignmentsViewProps> = ({ projec
         if (!newRoleName.trim()) return;
 
         const newMember = {
-            userId: `team-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+            userId: createTeamMemberId(),
             role: newRoleName.trim(),
             name: newMemberName.trim(),
             email: newMemberEmail.trim()
         };
 
-        onUpdateTeam([...teamAssignments, newMember]);
+        const updated = [...localTeam, newMember];
+        if (commitTimerRef.current) clearTimeout(commitTimerRef.current);
+        setDraftTeam(null);
+        onUpdateTeamRef.current(updated);
         setNewRoleName('');
         setNewMemberName('');
         setNewMemberEmail('');
@@ -71,20 +133,24 @@ export const TeamAssignmentsView: React.FC<TeamAssignmentsViewProps> = ({ projec
             alert("Cannot remove the Project Owner.");
             return;
         }
-        const updated = teamAssignments.filter(m => m.userId !== userId);
-        onUpdateTeam(updated);
+        const updated = localTeam.filter(m => m.userId !== userId);
+        if (commitTimerRef.current) clearTimeout(commitTimerRef.current);
+        setDraftTeam(null);
+        onUpdateTeamRef.current(updated);
     };
 
     const handleTransferOwnership = (newOwnerId: string) => {
         if (!window.confirm("Are you sure you want to transfer ownership of this project? This action cannot be undone.")) return;
         
-        const newTeam = teamAssignments.map(member => {
+        const newTeam = localTeam.map(member => {
             if (member.userId === newOwnerId) return { ...member, role: 'Project Owner' };
             if (member.userId === project.ownerId) return { ...member, role: 'Team Member' };
             return member;
         });
 
-        onUpdateTeam(newTeam, newOwnerId);
+        if (commitTimerRef.current) clearTimeout(commitTimerRef.current);
+        setDraftTeam(null);
+        onUpdateTeamRef.current(newTeam, newOwnerId);
     };
 
     return (
@@ -93,7 +159,7 @@ export const TeamAssignmentsView: React.FC<TeamAssignmentsViewProps> = ({ projec
                 <div>
                     <h3 className="subsection-title" style={{ margin: 0 }}>Team & Roles Directory</h3>
                     <p style={{ color: 'var(--secondary-text)', fontSize: '0.9rem', marginTop: '0.25rem' }}>
-                        Central team registry ({teamAssignments.length} {teamAssignments.length === 1 ? 'member' : 'members'}). Assign team members to roles and configure project ownership.
+                        Central team registry ({localTeam.length} {localTeam.length === 1 ? 'member' : 'members'}). Assign team members to roles and configure project ownership.
                     </p>
                 </div>
             </div>
@@ -136,7 +202,7 @@ export const TeamAssignmentsView: React.FC<TeamAssignmentsViewProps> = ({ projec
                         </tr>
                     </thead>
                     <tbody>
-                        {teamAssignments.map((member, idx) => {
+                        {localTeam.map((member, idx) => {
                             const isOwner = member.userId === project.ownerId || member.role === 'Project Owner';
                             return (
                                 <tr key={member.userId || idx} style={{ background: 'rgba(255,255,255,0.02)', cursor: 'initial' }}>
@@ -145,6 +211,7 @@ export const TeamAssignmentsView: React.FC<TeamAssignmentsViewProps> = ({ projec
                                             type="text" 
                                             value={member.role} 
                                             onChange={(e) => handleAssignmentChange(idx, 'role', e.target.value)}
+                                            onBlur={flushTeamUpdate}
                                             style={{ width: '100%', background: 'transparent', border: 'none', color: 'var(--primary-text)', fontWeight: 600 }}
                                         />
                                     </td>
@@ -154,6 +221,7 @@ export const TeamAssignmentsView: React.FC<TeamAssignmentsViewProps> = ({ projec
                                             placeholder="Unassigned"
                                             value={member.name || ''} 
                                             onChange={(e) => handleAssignmentChange(idx, 'name', e.target.value)} 
+                                            onBlur={flushTeamUpdate}
                                             style={{ width: '100%', background: 'rgba(255,255,255,0.03)', border: '1px solid var(--card-border)', borderRadius: '4px', padding: '0.4rem 0.6rem', color: 'var(--primary-text)' }}
                                         />
                                     </td>
@@ -163,6 +231,7 @@ export const TeamAssignmentsView: React.FC<TeamAssignmentsViewProps> = ({ projec
                                             placeholder="name@organization.com"
                                             value={member.email || ''} 
                                             onChange={(e) => handleAssignmentChange(idx, 'email', e.target.value)} 
+                                            onBlur={flushTeamUpdate}
                                             style={{ width: '100%', background: 'rgba(255,255,255,0.03)', border: '1px solid var(--card-border)', borderRadius: '4px', padding: '0.4rem 0.6rem', color: 'var(--primary-text)' }}
                                         />
                                     </td>
@@ -197,7 +266,7 @@ export const TeamAssignmentsView: React.FC<TeamAssignmentsViewProps> = ({ projec
                                 </tr>
                             );
                         })}
-                        {teamAssignments.length === 0 && (
+                        {localTeam.length === 0 && (
                             <tr>
                                 <td colSpan={4} style={{ textAlign: 'center', padding: '3rem', opacity: 0.6 }}>
                                     No team members found. Add team roles above or generate planning documents.
@@ -209,4 +278,6 @@ export const TeamAssignmentsView: React.FC<TeamAssignmentsViewProps> = ({ projec
             </div>
         </div>
     );
-};
+});
+
+TeamAssignmentsView.displayName = 'TeamAssignmentsView';

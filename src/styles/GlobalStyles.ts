@@ -101,8 +101,7 @@ export const GlobalStyles = `
     display: flex;
     justify-content: space-between;
     align-items: center;
-    background: rgba(15, 23, 42, 0.8);
-    backdrop-filter: blur(16px);
+    background: rgba(15, 23, 42, 0.95);
     position: sticky;
     top: 0;
     z-index: 500;
@@ -192,14 +191,14 @@ export const GlobalStyles = `
     color: var(--primary-text);
     font-family: inherit;
     font-size: 0.95rem;
-    transition: all 0.2s ease;
+    transition: border-color 0.12s ease;
   }
   
   input:focus, textarea:focus, select:focus {
     outline: none;
     border-color: var(--accent-color);
     box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.2);
-    background: rgba(15, 23, 42, 0.8);
+    background: rgba(15, 23, 42, 0.9);
   }
 
   /* Placeholder Styling */
@@ -307,9 +306,7 @@ export const GlobalStyles = `
   }
 
   .glass-card {
-    background: var(--card-background);
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
+    background: rgba(20, 30, 48, 0.92);
     border: 1px solid var(--card-border);
     border-radius: var(--radius);
     padding: 2rem;
@@ -473,11 +470,11 @@ export const GlobalStyles = `
   }
 
   .phase-card {
-    background: rgba(30, 41, 59, 0.4);
+    background: rgba(23, 33, 52, 0.88);
     border: 1px solid var(--card-border);
     border-radius: var(--radius);
     overflow: hidden;
-    transition: all 0.2s ease;
+    transition: border-color 0.15s ease;
   }
   
   .phase-card:hover {
@@ -674,8 +671,7 @@ export const GlobalStyles = `
     left: 0;
     width: 100%;
     height: 100%;
-    background: rgba(15, 23, 42, 0.8);
-    backdrop-filter: blur(8px);
+    background: rgba(8, 13, 25, 0.86);
     display: flex;
     align-items: center;
     justify-content: center;

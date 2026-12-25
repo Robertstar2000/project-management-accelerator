@@ -2,13 +2,13 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { parseMarkdown } from '../utils/markdownParser';
 import { GRAPHICAL_ARTIFACTS } from '../constants/projectData';
-import { Project, PhaseBlocker } from '../types';
+import { PhaseBlocker } from '../types';
 import { RunningManAnimation } from './RunningManAnimation';
 import { getPhaseBlockers, savePhaseBlockers, updateBlockerStatus } from '../utils/phaseBlockers';
 
 interface PhaseCardProps {
     phase: { id: string; title: string; description: string; originalPhaseId: string; };
-    project: Project;
+    projectId: string;
     phaseData: string | undefined;
     images?: string[];
     selectedArtifacts?: string[];
@@ -28,12 +28,12 @@ interface PhaseCardProps {
     isLoading: boolean;
     loadingStep: 'generating' | 'compacting' | 'imaging' | null;
     isOpen: boolean;
-    onToggleOpen: () => void;
+    onToggleOpen: (docId: string) => void;
 }
 
 export const PhaseCard: React.FC<PhaseCardProps> = React.memo(({ 
     phase, 
-    project,
+    projectId,
     phaseData, 
     images = [], 
     selectedArtifacts = [], 
@@ -62,10 +62,11 @@ export const PhaseCard: React.FC<PhaseCardProps> = React.memo(({
     const descriptionFileInputRef = useRef<HTMLInputElement>(null);
     const attachmentFileInputRef = useRef<HTMLInputElement>(null);
     const approveButtonRef = useRef<HTMLButtonElement>(null);
+    const wasLoadingRef = useRef(false);
 
     // Blockers state
     const [blockers, setBlockers] = useState<PhaseBlocker[]>(() => {
-        return getPhaseBlockers(project.id, phase.id, phase.originalPhaseId);
+        return getPhaseBlockers(projectId, phase.id, phase.originalPhaseId);
     });
     const [newBlockerInput, setNewBlockerInput] = useState('');
     const [isAddingBlocker, setIsAddingBlocker] = useState(false);
@@ -73,16 +74,16 @@ export const PhaseCard: React.FC<PhaseCardProps> = React.memo(({
     // Sync blockers if external update occurs
     useEffect(() => {
         const handleBlockerSync = (e: any) => {
-            if (e.detail?.projectId === project.id && e.detail?.phaseId === phase.id) {
+            if (e.detail?.projectId === projectId && e.detail?.phaseId === phase.id) {
                 setBlockers(e.detail.blockers);
             }
         };
         window.addEventListener('hmap-blocker-updated', handleBlockerSync);
         return () => window.removeEventListener('hmap-blocker-updated', handleBlockerSync);
-    }, [project.id, phase.id]);
+    }, [projectId, phase.id]);
 
     const handleUserMitigate = (blockerId: string) => {
-        const updated = updateBlockerStatus(project.id, phase.id, blockerId, 'user_mitigated', phase.originalPhaseId);
+        const updated = updateBlockerStatus(projectId, phase.id, blockerId, 'user_mitigated', phase.originalPhaseId);
         setBlockers(updated);
         if (onMitigateBlocker) {
             onMitigateBlocker(phase.id, blockerId);
@@ -94,7 +95,7 @@ export const PhaseCard: React.FC<PhaseCardProps> = React.memo(({
             onAutoResolve(phase.id, description, blockerId);
         } else {
             onChatToChange(phase.id, `Please resolve the following blocker: ${description}. Update the phase specifications and deliverables accordingly to eliminate this blocker.`);
-            const updated = updateBlockerStatus(project.id, phase.id, blockerId, 'auto_resolved', phase.originalPhaseId);
+            const updated = updateBlockerStatus(projectId, phase.id, blockerId, 'auto_resolved', phase.originalPhaseId);
             setBlockers(updated);
         }
     };
@@ -111,20 +112,22 @@ export const PhaseCard: React.FC<PhaseCardProps> = React.memo(({
             };
             const updated = [newB, ...blockers];
             setBlockers(updated);
-            savePhaseBlockers(project.id, phase.id, updated);
+            savePhaseBlockers(projectId, phase.id, updated);
             setNewBlockerInput('');
             setIsAddingBlocker(false);
         }
     };
     
-    // Scroll to approve button when generation finishes
+    // Scroll to approve button ONLY when generation transitions from loading -> finished
     useEffect(() => {
-        if (!isLoading && phaseData && !isEditing && status !== 'completed') {
-            // Small timeout to ensure DOM is updated
-            setTimeout(() => {
+        if (wasLoadingRef.current && !isLoading && phaseData && !isEditing && status !== 'completed') {
+            const timer = setTimeout(() => {
                 approveButtonRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            }, 500);
+            }, 300);
+            wasLoadingRef.current = false;
+            return () => clearTimeout(timer);
         }
+        wasLoadingRef.current = isLoading;
     }, [isLoading, phaseData, isEditing, status]);
     
     // Memoize the expensive markdown parsing operation
@@ -148,7 +151,7 @@ export const PhaseCard: React.FC<PhaseCardProps> = React.memo(({
     
     const handleToggle = () => {
         if (!isLocked) {
-            onToggleOpen();
+            onToggleOpen(phase.id);
         }
     };
     
@@ -424,7 +427,7 @@ export const PhaseCard: React.FC<PhaseCardProps> = React.memo(({
                                                 ) : (
                                                     <button
                                                         onClick={() => {
-                                                            const updated = updateBlockerStatus(project.id, phase.id, blocker.id, 'active', phase.originalPhaseId, 'Reopened');
+                                                            const updated = updateBlockerStatus(projectId, phase.id, blocker.id, 'active', phase.originalPhaseId, 'Reopened');
                                                             setBlockers(updated);
                                                         }}
                                                         className="button button-small"

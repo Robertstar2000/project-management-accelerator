@@ -179,9 +179,60 @@ const ResourcesView = ({
     isEstimating: boolean;
     onSwitchToRaci?: () => void;
 }) => {
-    const resources = project.resources || [];
+    const [draftResources, setDraftResources] = useState<Resource[] | null>(null);
+    const [prevProjectId, setPrevProjectId] = useState(project.id);
+    if (project.id !== prevProjectId) {
+        setPrevProjectId(project.id);
+        setDraftResources(null);
+    }
+    const resources = draftResources ?? (project.resources || []);
     const [newResourceName, setNewResourceName] = useState('');
     const [statusMsg, setStatusMsg] = useState<string | null>(null);
+
+    const commitTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+    const draftResourcesRef = React.useRef<Resource[] | null>(draftResources);
+    const onUpdateProjectRef = React.useRef(onUpdateProject);
+
+    useEffect(() => {
+        draftResourcesRef.current = draftResources;
+    }, [draftResources]);
+
+    useEffect(() => {
+        onUpdateProjectRef.current = onUpdateProject;
+    }, [onUpdateProject]);
+
+    useEffect(() => {
+        return () => {
+            if (commitTimerRef.current) {
+                clearTimeout(commitTimerRef.current);
+                if (draftResourcesRef.current) {
+                    const current = draftResourcesRef.current;
+                    const totalBudget = current.reduce((sum, r) => sum + (r.totalCost || 0), 0);
+                    onUpdateProjectRef.current({ resources: current, budget: totalBudget });
+                }
+            }
+        };
+    }, []);
+
+    const flushResourcesUpdate = React.useCallback(() => {
+        if (commitTimerRef.current) {
+            clearTimeout(commitTimerRef.current);
+            commitTimerRef.current = null;
+        }
+        if (draftResourcesRef.current) {
+            const current = draftResourcesRef.current;
+            const totalBudget = current.reduce((sum, r) => sum + (r.totalCost || 0), 0);
+            setDraftResources(null);
+            onUpdateProjectRef.current({ resources: current, budget: totalBudget });
+        }
+    }, []);
+
+    const commitResourcesImmediately = (updatedResources: Resource[], extra?: Partial<Project>) => {
+        if (commitTimerRef.current) clearTimeout(commitTimerRef.current);
+        setDraftResources(null);
+        const totalBudget = updatedResources.reduce((sum, r) => sum + (r.totalCost || (r.unitCost * r.quantity) || 0), 0);
+        onUpdateProjectRef.current({ resources: updatedResources, budget: totalBudget, ...(extra || {}) });
+    };
 
     const extractedResources = useMemo(() => {
         const resourceDoc = project.documents.find(d => d.title === 'Resources & Skills List');
@@ -207,9 +258,7 @@ const ResourcesView = ({
                 totalCost: 4400 
             }));
         if (newResourcesToAdd.length > 0) {
-            const updatedResources = [...resources, ...newResourcesToAdd];
-            const totalBudget = updatedResources.reduce((sum, r) => sum + (r.totalCost || 0), 0);
-            onUpdateProject({ resources: updatedResources, budget: totalBudget });
+            commitResourcesImmediately([...resources, ...newResourcesToAdd]);
             setStatusMsg(`Imported ${newResourcesToAdd.length} resources from Phase 2 document!`);
             setTimeout(() => setStatusMsg(null), 4000);
         }
@@ -222,7 +271,6 @@ const ResourcesView = ({
         // Add default resources not already defined
         const itemsToAdd = defaults.filter(d => !existingNames.has(d.name.toLowerCase()));
         const updatedResources = resources.length === 0 ? defaults : [...resources, ...itemsToAdd];
-        const totalBudget = updatedResources.reduce((sum, r) => sum + (r.totalCost || (r.unitCost * r.quantity) || 0), 0);
         
         // Ensure standard roles exist in project team
         const currentRoleNames = new Set((project.team || []).map(m => m.role));
@@ -235,9 +283,7 @@ const ResourcesView = ({
                 email: ''
             }));
 
-        onUpdateProject({ 
-            resources: updatedResources, 
-            budget: totalBudget,
+        commitResourcesImmediately(updatedResources, {
             team: [...(project.team || []), ...newTeamMembers]
         });
         setStatusMsg(`Applied default resource assignments based on RACI chart (${updatedResources.length} total resources)!`);
@@ -246,14 +292,14 @@ const ResourcesView = ({
 
     const handleResetToDefaults = () => {
         const defaults = getDefaultResourceAllocations();
-        const totalBudget = defaults.reduce((sum, r) => sum + (r.totalCost || (r.unitCost * r.quantity) || 0), 0);
-        onUpdateProject({ resources: defaults, budget: totalBudget });
+        commitResourcesImmediately(defaults);
         setStatusMsg('Reset resource allocations to standard RACI chart defaults!');
         setTimeout(() => setStatusMsg(null), 4000);
     };
 
     const handleUpdate = (index: number, field: keyof Resource, value: any) => {
-        const newResources = [...resources];
+        const base = draftResources ?? (project.resources || []);
+        const newResources = [...base];
         const resource = { ...newResources[index], [field]: value };
         
         // Recalculate total cost if unit cost or quantity changes
@@ -262,8 +308,14 @@ const ResourcesView = ({
         }
 
         newResources[index] = resource;
-        const totalBudget = newResources.reduce((sum, r) => sum + (r.totalCost || 0), 0);
-        onUpdateProject({ resources: newResources, budget: totalBudget });
+        setDraftResources(newResources);
+        if (commitTimerRef.current) clearTimeout(commitTimerRef.current);
+        commitTimerRef.current = setTimeout(() => {
+            commitTimerRef.current = null;
+            const totalBudget = newResources.reduce((sum, r) => sum + (r.totalCost || 0), 0);
+            setDraftResources(null);
+            onUpdateProjectRef.current({ resources: newResources, budget: totalBudget });
+        }, 300);
     };
 
     const handleAddResource = () => {
@@ -276,17 +328,14 @@ const ResourcesView = ({
                 quantity: 40, 
                 totalCost: 4000 
             };
-            const updatedResources = [...resources, newRes];
-            const totalBudget = updatedResources.reduce((sum, r) => sum + (r.totalCost || 0), 0);
-            onUpdateProject({ resources: updatedResources, budget: totalBudget });
+            commitResourcesImmediately([...resources, newRes]);
             setNewResourceName('');
         }
     };
 
     const handleDeleteResource = (index: number) => {
         const updatedResources = resources.filter((_, i) => i !== index);
-        const totalBudget = updatedResources.reduce((sum, r) => sum + (r.totalCost || 0), 0);
-        onUpdateProject({ resources: updatedResources, budget: totalBudget });
+        commitResourcesImmediately(updatedResources);
     };
 
     return (
@@ -427,12 +476,13 @@ const ResourcesView = ({
                         {resources.map((r, i) => (
                             <tr key={r.id || i} style={{background: 'rgba(255,255,255,0.02)', transition: 'background 0.2s'}}>
                                 <td style={{padding: '0.5rem 1rem', borderRadius: '8px 0 0 8px'}}>
-                                    <input type="text" value={r.name} onChange={e => handleUpdate(i, 'name', e.target.value)} style={{ width: '100%', background: 'transparent', border: 'none', padding: '0.5rem', color: 'var(--primary-text)', fontWeight: 500 }} />
+                                    <input type="text" value={r.name} onChange={e => handleUpdate(i, 'name', e.target.value)} onBlur={flushResourcesUpdate} style={{ width: '100%', background: 'transparent', border: 'none', padding: '0.5rem', color: 'var(--primary-text)', fontWeight: 500 }} />
                                 </td>
                                 <td style={{padding: '0.5rem 1rem'}}>
                                     <select 
                                         value={r.type} 
                                         onChange={e => handleUpdate(i, 'type', e.target.value)} 
+                                        onBlur={flushResourcesUpdate}
                                         style={{ width: '100%', background: 'transparent', border: 'none', padding: '0.5rem', color: 'var(--secondary-text)' }}
                                     >
                                         <option value="human">Human (Labor)</option>
@@ -440,10 +490,10 @@ const ResourcesView = ({
                                     </select>
                                 </td>
                                 <td style={{padding: '0.5rem 1rem'}}>
-                                    <input type="number" value={r.unitCost} onChange={e => handleUpdate(i, 'unitCost', parseFloat(e.target.value))} style={{ width: '100%', background: 'transparent', border: 'none', padding: '0.5rem', color: 'var(--secondary-text)' }} />
+                                    <input type="number" value={r.unitCost} onChange={e => handleUpdate(i, 'unitCost', parseFloat(e.target.value) || 0)} onBlur={flushResourcesUpdate} style={{ width: '100%', background: 'transparent', border: 'none', padding: '0.5rem', color: 'var(--secondary-text)' }} />
                                 </td>
                                 <td style={{padding: '0.5rem 1rem'}}>
-                                    <input type="number" value={r.quantity} onChange={e => handleUpdate(i, 'quantity', parseFloat(e.target.value))} style={{ width: '100%', background: 'transparent', border: 'none', padding: '0.5rem', color: 'var(--secondary-text)' }} />
+                                    <input type="number" value={r.quantity} onChange={e => handleUpdate(i, 'quantity', parseFloat(e.target.value) || 0)} onBlur={flushResourcesUpdate} style={{ width: '100%', background: 'transparent', border: 'none', padding: '0.5rem', color: 'var(--secondary-text)' }} />
                                 </td>
                                 <td style={{padding: '0.5rem 1rem', fontWeight: 'bold', color: 'var(--success-color)'}}>
                                     ${(r.totalCost || 0).toLocaleString()}

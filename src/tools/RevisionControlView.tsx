@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { Type } from "@google/genai";
 import { logAction } from '../utils/logging';
 import { PROMPTS } from '../constants/projectData';
@@ -23,7 +23,15 @@ const truncatePrompt = (prompt: string): string => {
 
 // Fix: Removed ai prop as instances will be initialized locally before use.
 export const RevisionControlView = ({ project, onUpdateProject }: {project: any, onUpdateProject: (update: any) => void}) => {
-    const { changeRequest: cr, scenarios, name, discipline, tasks, documents, budget, endDate } = project;
+    const { scenarios, name, discipline, tasks, documents, budget, endDate } = project;
+    const [draftCr, setDraftCr] = useState<any | null>(null);
+    const [prevProjectId, setPrevProjectId] = useState(project.id);
+    if (project.id !== prevProjectId) {
+        setPrevProjectId(project.id);
+        setDraftCr(null);
+    }
+    const cr = draftCr ?? (project.changeRequest || { title: '', reason: '', impactStr: '' });
+
     const [newScenario, setNewScenario] = useState({ name: '', impactStr: '' });
     const [deploymentPlan, setDeploymentPlan] = useState('');
     const [isGeneratingPlan, setIsGeneratingPlan] = useState(false);
@@ -31,14 +39,59 @@ export const RevisionControlView = ({ project, onUpdateProject }: {project: any,
     const [isEstimating, setIsEstimating] = useState(false);
     const [error, setError] = useState('');
 
-    const handleCrChange = (newCrData) => {
-        onUpdateProject({ changeRequest: newCrData });
-        logAction('Update Change Request', name, newCrData);
+    const crCommitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const draftCrRef = useRef<any | null>(draftCr);
+    const onUpdateProjectRef = useRef(onUpdateProject);
+
+    useEffect(() => {
+        draftCrRef.current = draftCr;
+    }, [draftCr]);
+
+    useEffect(() => {
+        onUpdateProjectRef.current = onUpdateProject;
+    }, [onUpdateProject]);
+
+    useEffect(() => {
+        return () => {
+            if (crCommitTimerRef.current) {
+                clearTimeout(crCommitTimerRef.current);
+                if (draftCrRef.current) {
+                    onUpdateProjectRef.current({ changeRequest: draftCrRef.current });
+                }
+            }
+        };
+    }, []);
+
+    const flushCrChange = useCallback(() => {
+        if (crCommitTimerRef.current) {
+            clearTimeout(crCommitTimerRef.current);
+            crCommitTimerRef.current = null;
+        }
+        if (draftCrRef.current) {
+            const pending = draftCrRef.current;
+            setDraftCr(null);
+            onUpdateProjectRef.current({ changeRequest: pending });
+        }
+    }, []);
+
+    const handleCrChange = (newCrData: any, immediate = false) => {
+        if (immediate) {
+            if (crCommitTimerRef.current) clearTimeout(crCommitTimerRef.current);
+            setDraftCr(null);
+            onUpdateProjectRef.current({ changeRequest: newCrData });
+        } else {
+            setDraftCr(newCrData);
+            if (crCommitTimerRef.current) clearTimeout(crCommitTimerRef.current);
+            crCommitTimerRef.current = setTimeout(() => {
+                crCommitTimerRef.current = null;
+                setDraftCr(null);
+                onUpdateProjectRef.current({ changeRequest: newCrData });
+            }, 350);
+        }
     };
 
-    const handleScenariosChange = (newScenarios) => {
+    const handleScenariosChange = (newScenarios: any) => {
         onUpdateProject({ scenarios: newScenarios });
-        logAction('Update Scenarios', name, newScenarios);
     };
 
     const handleAddScenario = (e) => {
@@ -192,12 +245,12 @@ ${cr.reason}
                 <div>
                     <h4>Submit Change Request</h4>
                     <form>
-                        <div className="form-group"><label>Title</label><input type="text" placeholder="Add new login provider" value={cr.title} onChange={e => handleCrChange({...cr, title: e.target.value})} /></div>
-                        <div className="form-group"><label>Reason for Change</label><textarea rows={3} placeholder="User request for SSO" value={cr.reason} onChange={e => handleCrChange({...cr, reason: e.target.value})}></textarea></div>
+                        <div className="form-group"><label>Title</label><input type="text" placeholder="Add new login provider" value={cr.title} onChange={e => handleCrChange({...cr, title: e.target.value})} onBlur={flushCrChange} /></div>
+                        <div className="form-group"><label>Reason for Change</label><textarea rows={3} placeholder="User request for SSO" value={cr.reason} onChange={e => handleCrChange({...cr, reason: e.target.value})} onBlur={flushCrChange}></textarea></div>
                         <div className="form-group">
                             <label>Impact (e.g. +15d +5000c)</label>
                             <div style={{display: 'flex', gap: '0.5rem', alignItems: 'center'}}>
-                                <input type="text" placeholder="+15d +5000c" value={cr.impactStr} onChange={e => handleCrChange({...cr, impactStr: e.target.value})} style={{flexGrow: 1}}/>
+                                <input type="text" placeholder="+15d +5000c" value={cr.impactStr} onChange={e => handleCrChange({...cr, impactStr: e.target.value})} onBlur={flushCrChange} style={{flexGrow: 1}}/>
                                 <button type="button" className="button button-small" onClick={handleEstimateImpact} disabled={isEstimating}>
                                     {isEstimating ? '...' : 'Estimate'}
                                 </button>

@@ -11,6 +11,18 @@ interface ProjectSetupViewProps {
     currentUser: User;
 }
 
+const TemplateGrid: React.FC<{ selectedTemplateId: string | null; onSelect: (id: string) => void }> = React.memo(({ selectedTemplateId, onSelect }) => (
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: '1rem', maxHeight: '300px', overflowY: 'auto', padding: '1rem', background: 'rgba(0,0,0,0.2)', borderRadius: '12px', border: '1px solid var(--border-color)' }}>
+        {TEMPLATES.map(t => (
+            <button key={t.id} type="button" className={`selection-button ${selectedTemplateId === t.id ? 'active' : ''}`} onClick={() => onSelect(t.id)}>
+                <strong>{t.name}</strong>
+                <span style={{ fontSize: '0.8rem', opacity: 0.6 }}>{t.discipline}</span>
+            </button>
+        ))}
+    </div>
+));
+TemplateGrid.displayName = 'TemplateGrid';
+
 export const ProjectSetupView: React.FC<ProjectSetupViewProps> = ({ onBack, onCreateProject, currentUser }) => {
     const [step, setStep] = useState<'details' | 'strategy'>('details');
     const [name, setName] = useState('');
@@ -242,14 +254,7 @@ export const ProjectSetupView: React.FC<ProjectSetupViewProps> = ({ onBack, onCr
                                 <button type="button" className={`button ${creationMode === 'custom' ? 'active' : ''}`} onClick={() => setCreationMode('custom')}>Custom Logic</button>
                             </div>
                             {creationMode === 'template' ? (
-                                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: '1rem', maxHeight: '300px', overflowY: 'auto', padding: '1rem', background: 'rgba(0,0,0,0.2)', borderRadius: '12px', border: '1px solid var(--border-color)' }}>
-                                    {TEMPLATES.map(t => (
-                                        <button key={t.id} type="button" className={`selection-button ${selectedTemplateId === t.id ? 'active' : ''}`} onClick={() => setSelectedTemplateId(t.id)}>
-                                            <strong>{t.name}</strong>
-                                            <span style={{ fontSize: '0.8rem', opacity: 0.6 }}>{t.discipline}</span>
-                                        </button>
-                                    ))}
-                                </div>
+                                <TemplateGrid selectedTemplateId={selectedTemplateId} onSelect={setSelectedTemplateId} />
                             ) : (
                                 <input type="text" value={customDiscipline} onChange={(e) => setCustomDiscipline(e.target.value)} placeholder="e.g., Deep Sea Mining Protocol" />
                             )}

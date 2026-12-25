@@ -1,6 +1,9 @@
-import React, { useState } from 'react';
+import React, { useState, useCallback, useRef, useEffect } from 'react';
 import { PhaseCard } from '../components/PhaseCard';
 import { RunningManAnimation } from '../components/RunningManAnimation';
+
+const EMPTY_STRING_ARRAY: string[] = [];
+const EMPTY_ATTACHMENTS: Array<{ name: string; data: string }> = [];
 
 export const ProjectPhasesView = ({ 
     project, 
@@ -24,30 +27,46 @@ export const ProjectPhasesView = ({
     onBasicPlan, 
     isBasicPlanRunning 
 }) => {
-    const [openPhases, setOpenPhases] = useState(() => {
+    const projectId = project.id;
+    const projectPhasesRef = useRef(projectPhases);
+    useEffect(() => {
+        projectPhasesRef.current = projectPhases;
+    }, [projectPhases]);
+
+    const [openPhases, setOpenPhases] = useState<string[]>(() => {
         try {
             const firstTodoDoc = documents.find(d => d.status !== 'Approved');
             const defaultOpen = firstTodoDoc ? [firstTodoDoc.id] : (projectPhases.length > 0 ? [projectPhases[0].id] : []);
-            const saved = localStorage.getItem(`hmap-open-phases-${project.id}`);
+            const saved = localStorage.getItem(`hmap-open-phases-${projectId}`);
             return saved ? JSON.parse(saved) : defaultOpen;
         } catch {
             return [];
         }
     });
 
-    const togglePhaseOpen = (docId: string) => {
-        const newOpenPhases = openPhases.includes(docId)
-            ? openPhases.filter(id => id !== docId)
-            : [...openPhases, docId];
-        setOpenPhases(newOpenPhases);
-        localStorage.setItem(`hmap-open-phases-${project.id}`, JSON.stringify(newOpenPhases));
-    };
+    const togglePhaseOpen = useCallback((docId: string) => {
+        setOpenPhases(prev => {
+            const newOpenPhases = prev.includes(docId)
+                ? prev.filter(id => id !== docId)
+                : [...prev, docId];
+            try {
+                localStorage.setItem(`hmap-open-phases-${projectId}`, JSON.stringify(newOpenPhases));
+            } catch {
+                // Ignore storage quota errors
+            }
+            return newOpenPhases;
+        });
+    }, [projectId]);
 
-    const handleAutoResolveWithOpen = (phaseId: string, blockerDescription: string, blockerId: string) => {
+    const handleAutoResolveWithOpen = useCallback((phaseId: string, blockerDescription: string, blockerId: string) => {
         setOpenPhases(prev => {
             if (prev.includes(phaseId)) return prev;
             const updated = [...prev, phaseId];
-            localStorage.setItem(`hmap-open-phases-${project.id}`, JSON.stringify(updated));
+            try {
+                localStorage.setItem(`hmap-open-phases-${projectId}`, JSON.stringify(updated));
+            } catch {
+                // Ignore storage quota errors
+            }
             return updated;
         });
         if (handleAutoResolveBlocker) {
@@ -55,19 +74,24 @@ export const ProjectPhasesView = ({
         } else {
             handleGenerateContent(phaseId, '', undefined, { description: blockerDescription, blockerId });
         }
-    };
+    }, [projectId, handleAutoResolveBlocker, handleGenerateContent]);
 
-    const onPhaseComplete = (docId) => {
+    const onPhaseComplete = useCallback((docId: string) => {
         handleCompletePhase(docId);
         
-        const currentIndex = projectPhases.findIndex(p => p.id === docId);
-        if (currentIndex !== -1 && currentIndex < projectPhases.length - 1) {
-            const nextPhaseId = projectPhases[currentIndex + 1].id;
+        const phases = projectPhasesRef.current;
+        const currentIndex = phases.findIndex(p => p.id === docId);
+        if (currentIndex !== -1 && currentIndex < phases.length - 1) {
+            const nextPhaseId = phases[currentIndex + 1].id;
             
             setOpenPhases(prev => {
                 if (prev.includes(nextPhaseId)) return prev;
                 const newOpen = [...prev, nextPhaseId];
-                localStorage.setItem(`hmap-open-phases-${project.id}`, JSON.stringify(newOpen));
+                try {
+                    localStorage.setItem(`hmap-open-phases-${projectId}`, JSON.stringify(newOpen));
+                } catch {
+                    // Ignore storage quota errors
+                }
                 return newOpen;
             });
 
@@ -80,9 +104,9 @@ export const ProjectPhasesView = ({
                 handleGenerateContent(nextPhaseId, '');
             }, 100);
         }
-    };
+    }, [projectId, handleCompletePhase, handleGenerateContent]);
 
-    const getLockStatus = (docId) => {
+    const getLockStatus = (docId: string) => {
         const docIndex = projectPhases.findIndex(p => p.id === docId);
         if (docIndex <= 0) return { isLocked: false, lockReason: null };
         
@@ -94,7 +118,7 @@ export const ProjectPhasesView = ({
         const isPrevDocSubstantiallyReady = prevDocData?.status === 'Approved' || (prevDocContent && prevDocContent.trim().length > 100);
 
         if (!isPrevDocSubstantiallyReady) {
-            return { isLocked: true, lockReason: `Requires content generation for "${prevDocData.title}".` };
+            return { isLocked: true, lockReason: `Requires content generation for "${prevDocData?.title}".` };
         }
         return { isLocked: false, lockReason: null };
     };
@@ -124,11 +148,11 @@ export const ProjectPhasesView = ({
                     <div key={phase.id}>
                         <PhaseCard
                             phase={phase}
-                            project={project}
+                            projectId={projectId}
                             phaseData={pData?.content}
-                            images={pData?.images || []}
-                            selectedArtifacts={pData?.selectedArtifacts || []}
-                            attachments={pData?.attachments || []}
+                            images={pData?.images || EMPTY_STRING_ARRAY}
+                            selectedArtifacts={pData?.selectedArtifacts || EMPTY_STRING_ARRAY}
+                            attachments={pData?.attachments || EMPTY_ATTACHMENTS}
                             updatePhaseData={handleUpdatePhaseData}
                             isLocked={isLocked}
                             lockReason={lockReason}
@@ -144,7 +168,7 @@ export const ProjectPhasesView = ({
                             isLoading={loadingPhase?.docId === phase.id}
                             loadingStep={loadingPhase?.docId === phase.id ? loadingPhase.step : null}
                             isOpen={openPhases.includes(phase.id) || loadingPhase?.docId === phase.id}
-                            onToggleOpen={() => togglePhaseOpen(phase.id)}
+                            onToggleOpen={togglePhaseOpen}
                         />
                         
                         {isFirstPhase && !isPlanSelected && generationMode !== 'automatic' && (

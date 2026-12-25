@@ -1013,18 +1013,46 @@ async function startServer() {
         return res.status(400).json({ error: "Expected an array of projects" });
       }
 
-      for (const project of projects) {
-        // Enforce ownerId matches authenticated user
-        project.ownerId = userId;
-        await db.run(
-          "INSERT OR REPLACE INTO projects (id, ownerId, data) VALUES (?, ?, ?)",
-          [project.id, userId, JSON.stringify(project)]
-        );
+      await db.exec("BEGIN TRANSACTION");
+      try {
+        for (const project of projects) {
+          // Enforce ownerId matches authenticated user
+          project.ownerId = userId;
+          await db.run(
+            "INSERT OR REPLACE INTO projects (id, ownerId, data) VALUES (?, ?, ?)",
+            [project.id, userId, JSON.stringify(project)]
+          );
+        }
+        await db.exec("COMMIT");
+      } catch (txErr) {
+        await db.exec("ROLLBACK");
+        throw txErr;
       }
       res.json({ success: true, count: projects.length });
     } catch (error: any) {
       structuredLog("ERROR", "Failed to save projects", { error: error.message });
       res.status(500).json({ error: "Failed to save projects" });
+    }
+  });
+
+  app.put("/api/projects/:id", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const { id } = req.params;
+      const project = req.body;
+      const userId = req.user!.id;
+      if (!project || typeof project !== "object") {
+        return res.status(400).json({ error: "Expected a project object" });
+      }
+      project.id = id;
+      project.ownerId = userId;
+      await db.run(
+        "INSERT OR REPLACE INTO projects (id, ownerId, data) VALUES (?, ?, ?)",
+        [id, userId, JSON.stringify(project)]
+      );
+      res.json({ success: true, id });
+    } catch (error: any) {
+      structuredLog("ERROR", "Failed to save project", { error: error.message });
+      res.status(500).json({ error: "Failed to save project" });
     }
   });
 

@@ -96,17 +96,20 @@ export const LlmProviderModal: React.FC<LlmProviderModalProps> = ({
     };
 
     const updateCurrentConfig = (patch: Partial<ProviderConfig>) => {
-        setSettings(prev => ({
-            ...prev,
-            configs: {
-                ...prev.configs,
-                [selectedProviderId]: {
-                    ...currentConfig,
-                    ...patch
+        setSettings(prev => {
+            const existing = prev.configs[selectedProviderId] || currentConfig;
+            return {
+                ...prev,
+                configs: {
+                    ...prev.configs,
+                    [selectedProviderId]: {
+                        ...existing,
+                        ...patch
+                    }
                 }
-            }
-        }));
-        setTestResult(null);
+            };
+        });
+        setTestResult(prev => (prev !== null ? null : prev));
     };
 
     const handleAuthModeChange = (mode: AuthMode) => {
@@ -212,12 +215,8 @@ export const LlmProviderModal: React.FC<LlmProviderModalProps> = ({
                     onLogin(loggedInUser);
                 }
             }
-            
-            // Brief visual delay for user feedback
-            setTimeout(() => {
-                setIsSaving(false);
-                onClose();
-            }, 300);
+            setIsSaving(false);
+            onClose();
         } catch (e) {
             console.error(e);
             setIsSaving(false);
@@ -225,7 +224,7 @@ export const LlmProviderModal: React.FC<LlmProviderModalProps> = ({
     };
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/85 backdrop-blur-md overflow-y-auto animate-in fade-in duration-200">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/85 overflow-y-auto">
             <div className="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-4xl max-h-[92vh] flex flex-col shadow-2xl relative overflow-hidden my-auto">
                 
                 {/* Header */}

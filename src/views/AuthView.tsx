@@ -1,16 +1,14 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import * as authService from '../utils/authService';
 import { User } from '../types';
 import { RainbowText } from '../components/RainbowText';
 import { LlmProviderModal } from '../components/LlmProviderModal';
 import { MifecoStripeModal } from '../components/MifecoStripeModal';
+import { AuthLandingShowcase } from '../components/AuthLandingShowcase';
 import { getLlmSettings, applyUserApiKey, detectProviderFromKey } from '../utils/llmStorage';
 
 import { 
-    Cpu, 
     ShieldCheck, 
-    Users, 
-    BarChart3, 
     Sparkles, 
     Lock, 
     Mail, 
@@ -19,11 +17,7 @@ import {
     EyeOff, 
     Key, 
     ArrowRight, 
-    CheckCircle2, 
-    Activity, 
     Zap, 
-    Clock, 
-    FileText, 
     ChevronRight,
     X,
     CreditCard,
@@ -71,9 +65,6 @@ export const AuthView: React.FC<AuthViewProps> = ({ onLogin }) => {
 
     const [error, setError] = useState('');
     const [loading, setLoading] = useState(false);
-
-    // Interactive Preview State
-    const [previewTab, setPreviewTab] = useState<'timeline' | 'kanban' | 'agents'>('timeline');
 
     // Hidden protocol state
     const [clickCount, setClickCount] = useState(0);
@@ -267,18 +258,29 @@ export const AuthView: React.FC<AuthViewProps> = ({ onLogin }) => {
         setIsWaitlistModalOpen(false);
     };
 
+    const handleScrollToSignup = useCallback(() => {
+        setActiveTab('signup');
+        setError('');
+        authFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, []);
+    const handleOpenWaitlist = useCallback(() => setIsWaitlistModalOpen(true), []);
+    const handleOpenKeyModal = useCallback(() => setIsKeyModalOpen(true), []);
+
     return (
         <div className="min-h-screen w-full bg-slate-950 text-slate-100 selection:bg-cyan-500 selection:text-black font-sans relative overflow-x-hidden">
-            {/* Ambient Background Effects */}
-            <div className="fixed inset-0 pointer-events-none z-0">
-                <div className="absolute top-[-10%] left-[10%] w-[500px] sm:w-[800px] h-[500px] bg-indigo-600/10 rounded-full blur-[140px]" />
-                <div className="absolute top-[40%] right-[-5%] w-[400px] sm:w-[600px] h-[400px] bg-cyan-500/10 rounded-full blur-[140px]" />
-                <div className="absolute bottom-[-10%] left-[20%] w-[500px] h-[500px] bg-purple-600/10 rounded-full blur-[160px]" />
-                <div className="absolute inset-0 bg-[radial-gradient(#1e293b_1px,transparent_1px)] [background-size:24px_24px] opacity-30" />
+            {/* Lightweight Ambient Background Effects (CSS radial gradients instead of expensive GPU blur filters) */}
+            <div
+                className="fixed inset-0 pointer-events-none z-0"
+                style={{
+                    backgroundImage:
+                        'radial-gradient(600px circle at 25% 10%, rgba(79, 70, 229, 0.14), transparent 70%), radial-gradient(500px circle at 88% 45%, rgba(6, 182, 212, 0.12), transparent 70%), radial-gradient(550px circle at 30% 95%, rgba(147, 51, 234, 0.12), transparent 70%)'
+                }}
+            >
+                <div className="absolute inset-0 bg-[radial-gradient(#1e293b_1px,transparent_1px)] [background-size:24px_24px] opacity-25" />
             </div>
 
             {/* Top Navigation Bar */}
-            <header className="sticky top-0 z-40 w-full border-b border-slate-800/80 bg-slate-950/80 backdrop-blur-md transition-all">
+            <header className="sticky top-0 z-40 w-full border-b border-slate-800/80 bg-slate-950/95">
                 <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 sm:h-20 flex items-center justify-between">
                     {/* Brand */}
                     <div className="flex items-center gap-3">
@@ -421,8 +423,7 @@ export const AuthView: React.FC<AuthViewProps> = ({ onLogin }) => {
 
                         {/* Auth Card (Right on desktop, stacked on mobile) */}
                         <div ref={authFormRef} className="lg:col-span-5 w-full">
-                            <div className="bg-slate-900/80 border border-slate-800/90 rounded-2xl p-6 sm:p-8 backdrop-blur-xl shadow-2xl relative overflow-hidden">
-                                <div className="absolute -top-24 -right-24 w-48 h-48 bg-cyan-500/10 rounded-full blur-2xl pointer-events-none" />
+                            <div className="bg-slate-900/95 border border-slate-800/90 rounded-2xl p-6 sm:p-8 shadow-2xl relative overflow-hidden">
                                 
                                 {/* Form Mode Header */}
                                 <div className="flex items-center justify-between mb-4">
@@ -731,15 +732,14 @@ export const AuthView: React.FC<AuthViewProps> = ({ onLogin }) => {
                                                     <input 
                                                         type="password" 
                                                         value={signupGeminiKey} 
-                                                        onChange={e => {
-                                                            const val = e.target.value;
-                                                            setSignupGeminiKey(val);
-                                                            if (val.trim()) {
-                                                                applyUserApiKey(val);
+                                                        onChange={e => setSignupGeminiKey(e.target.value)} 
+                                                        onBlur={() => {
+                                                            if (signupGeminiKey.trim()) {
+                                                                applyUserApiKey(signupGeminiKey);
                                                             }
-                                                        }} 
+                                                        }}
                                                         placeholder="API Key or click 'Enter Key / Provider' above" 
-                                                        className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-950/90 border border-slate-800 text-white text-sm focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 outline-none transition-all placeholder:text-slate-600 font-mono" 
+                                                        className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-950/90 border border-slate-800 text-white text-sm focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 outline-none placeholder:text-slate-600 font-mono" 
                                                     />
                                                 </div>
                                                 {signupGeminiKey.trim() && (
@@ -823,359 +823,20 @@ export const AuthView: React.FC<AuthViewProps> = ({ onLogin }) => {
                     </div>
                 </section>
 
-                {/* Live Simulation Preview Showcase */}
-                <section id="preview" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 border-t border-slate-800/60">
-                    <div className="text-center max-w-3xl mx-auto mb-10">
-                        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/10 border border-cyan-500/20 text-cyan-400 text-xs font-semibold tracking-wide uppercase mb-3">
-                            <Activity className="w-3.5 h-3.5" />
-                            Live Workspace Simulation
-                        </div>
-                        <h2 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight mb-3">
-                            Unified Real-Time Mission Control
-                        </h2>
-                        <p className="text-slate-400 text-sm sm:text-base">
-                            Experience dynamic synchronization across Gantt timelines, Kanban task flows, and agent consensus in one integrated view.
-                        </p>
-                    </div>
-
-                    {/* Simulated App Card */}
-                    <div className="bg-slate-900/90 border border-slate-800 rounded-2xl shadow-2xl overflow-hidden backdrop-blur-xl">
-                        {/* Simulation Top Bar */}
-                        <div className="bg-slate-950/90 px-4 sm:px-6 py-4 border-b border-slate-800 flex flex-wrap items-center justify-between gap-4">
-                            <div className="flex items-center gap-3">
-                                <div className="flex gap-1.5">
-                                    <div className="w-3 h-3 rounded-full bg-red-500/80" />
-                                    <div className="w-3 h-3 rounded-full bg-amber-500/80" />
-                                    <div className="w-3 h-3 rounded-full bg-emerald-500/80" />
-                                </div>
-                                <div className="h-4 w-px bg-slate-800 mx-1" />
-                                <span className="font-bold text-white text-sm">Project: Orbital Gateway Infrastructure</span>
-                                <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                                    Phase 7: Execution
-                                </span>
-                            </div>
-
-                            {/* View Switcher in Mock */}
-                            <div className="flex p-1 bg-slate-900 border border-slate-800 rounded-lg text-xs font-medium">
-                                <button
-                                    onClick={() => setPreviewTab('timeline')}
-                                    className={`px-3 py-1.5 rounded-md transition-all ${previewTab === 'timeline' ? 'bg-slate-800 text-cyan-400 font-bold shadow-sm' : 'text-slate-400 hover:text-slate-200'}`}
-                                >
-                                    Timeline Gantt
-                                </button>
-                                <button
-                                    onClick={() => setPreviewTab('kanban')}
-                                    className={`px-3 py-1.5 rounded-md transition-all ${previewTab === 'kanban' ? 'bg-slate-800 text-cyan-400 font-bold shadow-sm' : 'text-slate-400 hover:text-slate-200'}`}
-                                >
-                                    Kanban Board
-                                </button>
-                                <button
-                                    onClick={() => setPreviewTab('agents')}
-                                    className={`px-3 py-1.5 rounded-md transition-all ${previewTab === 'agents' ? 'bg-slate-800 text-cyan-400 font-bold shadow-sm' : 'text-slate-400 hover:text-slate-200'}`}
-                                >
-                                    Agent Consensus
-                                </button>
-                            </div>
-                        </div>
-
-                        {/* Simulation Content Body */}
-                        <div className="p-5 sm:p-8">
-                            {previewTab === 'timeline' && (
-                                <div className="space-y-4">
-                                    <div className="flex flex-wrap items-center justify-between text-xs text-slate-400 pb-2 border-b border-slate-800">
-                                        <span>Task Item & Role</span>
-                                        <div className="hidden sm:flex gap-8">
-                                            <span>Week 1-2</span>
-                                            <span>Week 3-4</span>
-                                            <span>Week 5-6</span>
-                                            <span>Week 7-8</span>
-                                        </div>
-                                    </div>
-                                    
-                                    {/* Task Row 1 */}
-                                    <div className="p-3 rounded-xl bg-slate-950/60 border border-slate-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                                        <div className="flex items-center gap-3">
-                                            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                                            <div>
-                                                <div className="text-sm font-semibold text-white">Synthesize System Architecture & SOW</div>
-                                                <div className="text-xs text-slate-400">Assigned: Lead Architect (A. Vance)</div>
-                                            </div>
-                                        </div>
-                                        <div className="w-full sm:w-64 bg-slate-800 rounded-full h-3 overflow-hidden p-0.5">
-                                            <div className="bg-gradient-to-r from-emerald-500 to-cyan-500 h-full rounded-full w-full" />
-                                        </div>
-                                    </div>
-
-                                    {/* Task Row 2 */}
-                                    <div className="p-3 rounded-xl bg-slate-950/60 border border-slate-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                                        <div className="flex items-center gap-3">
-                                            <Clock className="w-4 h-4 text-cyan-400 shrink-0" />
-                                            <div>
-                                                <div className="text-sm font-semibold text-white">Deploy Multi-Region Database & Auth Engine</div>
-                                                <div className="text-xs text-slate-400">Assigned: Backend Lead (K. Larson)</div>
-                                            </div>
-                                        </div>
-                                        <div className="w-full sm:w-64 bg-slate-800 rounded-full h-3 overflow-hidden p-0.5">
-                                            <div className="bg-gradient-to-r from-cyan-500 to-indigo-500 h-full rounded-full w-3/4" />
-                                        </div>
-                                    </div>
-
-                                    {/* Task Row 3 */}
-                                    <div className="p-3 rounded-xl bg-slate-950/60 border border-slate-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                                        <div className="flex items-center gap-3">
-                                            <Activity className="w-4 h-4 text-purple-400 shrink-0" />
-                                            <div>
-                                                <div className="text-sm font-semibold text-white">Telemetry & Critical Risk Auditing</div>
-                                                <div className="text-xs text-slate-400">Assigned: Risk Sentinel Agent</div>
-                                            </div>
-                                        </div>
-                                        <div className="w-full sm:w-64 bg-slate-800 rounded-full h-3 overflow-hidden p-0.5">
-                                            <div className="bg-gradient-to-r from-purple-500 to-pink-500 h-full rounded-full w-2/5" />
-                                        </div>
-                                    </div>
-                                </div>
-                            )}
-
-                            {previewTab === 'kanban' && (
-                                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                                    <div className="bg-slate-950/60 p-4 rounded-xl border border-slate-800/80">
-                                        <div className="flex justify-between items-center text-xs font-bold text-slate-400 uppercase tracking-wider mb-3">
-                                            <span>To Do (3)</span>
-                                            <span className="w-2 h-2 rounded-full bg-slate-500" />
-                                        </div>
-                                        <div className="space-y-2.5">
-                                            <div className="p-3 rounded-lg bg-slate-900 border border-slate-800 text-xs">
-                                                <div className="font-semibold text-white">Subcontractor RFP Review</div>
-                                                <div className="text-slate-400 text-[11px] mt-1">Due in 4 days • Priority High</div>
-                                            </div>
-                                            <div className="p-3 rounded-lg bg-slate-900 border border-slate-800 text-xs">
-                                                <div className="font-semibold text-white">Load Testing Matrix</div>
-                                                <div className="text-slate-400 text-[11px] mt-1">Due in 7 days • QA Team</div>
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    <div className="bg-slate-950/60 p-4 rounded-xl border border-slate-800/80">
-                                        <div className="flex justify-between items-center text-xs font-bold text-cyan-400 uppercase tracking-wider mb-3">
-                                            <span>In Progress (2)</span>
-                                            <span className="w-2 h-2 rounded-full bg-cyan-400 animate-pulse" />
-                                        </div>
-                                        <div className="space-y-2.5">
-                                            <div className="p-3 rounded-lg bg-slate-900 border border-cyan-500/30 text-xs">
-                                                <div className="font-semibold text-white">Schema Migration v5.2</div>
-                                                <div className="text-cyan-400 text-[11px] mt-1">Active Synthesis • 70% Done</div>
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    <div className="bg-slate-950/60 p-4 rounded-xl border border-slate-800/80">
-                                        <div className="flex justify-between items-center text-xs font-bold text-emerald-400 uppercase tracking-wider mb-3">
-                                            <span>Completed (6)</span>
-                                            <span className="w-2 h-2 rounded-full bg-emerald-400" />
-                                        </div>
-                                        <div className="space-y-2.5">
-                                            <div className="p-3 rounded-lg bg-slate-900 border border-emerald-500/30 text-xs">
-                                                <div className="font-semibold text-white">Charter & WBS Approval</div>
-                                                <div className="text-emerald-400 text-[11px] mt-1">Verified • All Signoffs</div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            )}
-
-                            {previewTab === 'agents' && (
-                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                                    <div className="p-4 rounded-xl bg-slate-950/60 border border-cyan-500/20">
-                                        <div className="flex items-center gap-2 mb-2">
-                                            <Cpu className="w-4 h-4 text-cyan-400" />
-                                            <span className="text-sm font-bold text-white">Planner Agent</span>
-                                        </div>
-                                        <p className="text-xs text-slate-400">Parsed WBS into 24 synchronized tasks with critical path dependencies.</p>
-                                        <div className="mt-3 text-[11px] font-mono text-cyan-400">STATUS: CONSENSUS REACHED</div>
-                                    </div>
-
-                                    <div className="p-4 rounded-xl bg-slate-950/60 border border-emerald-500/20">
-                                        <div className="flex items-center gap-2 mb-2">
-                                            <Users className="w-4 h-4 text-emerald-400" />
-                                            <span className="text-sm font-bold text-white">Resource Allocator</span>
-                                        </div>
-                                        <p className="text-xs text-slate-400">Mapped 7 project roles and equipment budgets to $185k labor ceiling.</p>
-                                        <div className="mt-3 text-[11px] font-mono text-emerald-400">STATUS: BALANCED</div>
-                                    </div>
-
-                                    <div className="p-4 rounded-xl bg-slate-950/60 border border-purple-500/20 sm:col-span-2 lg:col-span-1">
-                                        <div className="flex items-center gap-2 mb-2">
-                                            <ShieldCheck className="w-4 h-4 text-purple-400" />
-                                            <span className="text-sm font-bold text-white">Risk Sentinel</span>
-                                        </div>
-                                        <p className="text-xs text-slate-400">Continuously monitors scope drift, milestone slip, and change log history.</p>
-                                        <div className="mt-3 text-[11px] font-mono text-purple-400">STATUS: 0 BLOCKERS DETECTED</div>
-                                    </div>
-                                </div>
-                            )}
-                        </div>
-                    </div>
-                </section>
-
-                {/* 4 Core Architectural Capabilities (Features) */}
-                <section id="features" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-20 border-t border-slate-800/60">
-                    <div className="text-center max-w-3xl mx-auto mb-12">
-                        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 text-xs font-semibold tracking-wide uppercase mb-3">
-                            <Cpu className="w-3.5 h-3.5" />
-                            Platform Architecture
-                        </div>
-                        <h2 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight mb-3">
-                            Engineered for Rigorous Project Control
-                        </h2>
-                        <p className="text-slate-400 text-sm sm:text-base">
-                            MIFECO replaces fragmented spreadsheets and ad-hoc checklists with a unified, mathematical lifecycle management engine.
-                        </p>
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-                        {/* Feature 1 */}
-                        <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-6 hover:border-cyan-500/40 transition-all group">
-                            <div className="w-12 h-12 rounded-xl bg-cyan-500/10 border border-cyan-500/20 flex items-center justify-center text-cyan-400 mb-5 group-hover:scale-105 transition-transform">
-                                <FileText className="w-6 h-6" />
-                            </div>
-                            <h3 className="text-lg font-bold text-white mb-2">9-Phase Lifecycle</h3>
-                            <p className="text-slate-400 text-xs sm:text-sm leading-relaxed">
-                                Automated document generation for Charters, SOWs, WBS work packages, and Critical Reviews with AI drafting.
-                            </p>
-                        </div>
-
-                        {/* Feature 2 */}
-                        <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-6 hover:border-emerald-500/40 transition-all group">
-                            <div className="w-12 h-12 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 mb-5 group-hover:scale-105 transition-transform">
-                                <Cpu className="w-6 h-6" />
-                            </div>
-                            <h3 className="text-lg font-bold text-white mb-2">6-Agent Engine</h3>
-                            <p className="text-slate-400 text-xs sm:text-sm leading-relaxed">
-                                Specialized AI agents collaborate to generate timelines, decompose complex tasks, and estimate material costs.
-                            </p>
-                        </div>
-
-                        {/* Feature 3 */}
-                        <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-6 hover:border-amber-500/40 transition-all group">
-                            <div className="w-12 h-12 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 mb-5 group-hover:scale-105 transition-transform">
-                                <Users className="w-6 h-6" />
-                            </div>
-                            <h3 className="text-lg font-bold text-white mb-2">Resource Parity</h3>
-                            <p className="text-slate-400 text-xs sm:text-sm leading-relaxed">
-                                Live team registry keeps role assignments, labor rates, and physical resource costs unified across all tracking tabs.
-                            </p>
-                        </div>
-
-                        {/* Feature 4 */}
-                        <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-6 hover:border-purple-500/40 transition-all group">
-                            <div className="w-12 h-12 rounded-xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-400 mb-5 group-hover:scale-105 transition-transform">
-                                <BarChart3 className="w-6 h-6" />
-                            </div>
-                            <h3 className="text-lg font-bold text-white mb-2">Risk Sentinel</h3>
-                            <p className="text-slate-400 text-xs sm:text-sm leading-relaxed">
-                                Continuous risk auditing detects schedule drift, budget overruns, and unassigned critical path items automatically.
-                            </p>
-                        </div>
-                    </div>
-                </section>
-
-                {/* 9-Phase Lifecycle Interactive Roadmap Strip */}
-                <section id="phases" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 border-t border-slate-800/60">
-                    <div className="flex flex-col md:flex-row md:items-end justify-between mb-8 gap-4">
-                        <div>
-                            <div className="text-xs uppercase font-bold tracking-widest text-cyan-400 mb-1">Standardized Governance</div>
-                            <h2 className="text-2xl sm:text-3xl font-extrabold text-white">The 9-Phase HMAP Methodology</h2>
-                        </div>
-                        <p className="text-slate-400 text-xs sm:text-sm max-w-md">
-                            Each phase produces strictly schema-validated JSON deliverables with instant markdown generation and export capability.
-                        </p>
-                    </div>
-
-                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-9 gap-3">
-                        {[
-                            { num: '01', title: 'Concept', desc: 'Opportunity & Needs' },
-                            { num: '02', title: 'Definition', desc: 'Charter & RFP' },
-                            { num: '03', title: 'Planning', desc: 'WBS & Schedule' },
-                            { num: '04', title: 'Approval', desc: 'Stakeholder Gate' },
-                            { num: '05', title: 'SOW', desc: 'Statement of Work' },
-                            { num: '06', title: 'Design', desc: 'Architecture Spec' },
-                            { num: '07', title: 'Execution', desc: 'Gantt & Kanban' },
-                            { num: '08', title: 'Validation', desc: 'QA & Compliance' },
-                            { num: '09', title: 'Review', desc: 'Post-Mortem' },
-                        ].map((phase, idx) => (
-                            <div key={idx} className="p-3.5 rounded-xl bg-slate-900/70 border border-slate-800 text-center hover:border-slate-700 transition-colors">
-                                <div className="text-xs font-mono font-bold text-cyan-400 mb-1">{phase.num}</div>
-                                <div className="text-sm font-bold text-white">{phase.title}</div>
-                                <div className="text-[11px] text-slate-500 mt-1 leading-tight">{phase.desc}</div>
-                            </div>
-                        ))}
-                    </div>
-                </section>
-
-                {/* Final Call to Action Strip */}
-                <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
-                    <div className="rounded-3xl bg-gradient-to-b from-slate-900 to-slate-950 border border-slate-800 p-8 sm:p-14 text-center relative overflow-hidden shadow-2xl">
-                        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-96 h-32 bg-cyan-500/10 rounded-full blur-3xl pointer-events-none" />
-                        <h2 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight mb-4">
-                            Ready to Accelerate Your Next Project?
-                        </h2>
-                        <p className="text-slate-400 text-sm sm:text-base max-w-xl mx-auto mb-8">
-                            Join engineering teams, technical program managers, and lead architects building with the MIFECO protocol.
-                        </p>
-                        <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
-                            <button
-                                onClick={() => scrollToAuth('signup')}
-                                className="w-full sm:w-auto px-8 py-4 rounded-xl bg-white hover:bg-cyan-400 text-slate-950 font-bold text-sm tracking-wide uppercase transition-all shadow-lg"
-                            >
-                                Create Free Workspace
-                            </button>
-                            <button
-                                onClick={handleDemoLogin}
-                                disabled={loading}
-                                className="w-full sm:w-auto px-8 py-4 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-white font-semibold text-sm transition-all"
-                            >
-                                Try Demo Without Account
-                            </button>
-                        </div>
-                    </div>
-                </section>
+                <AuthLandingShowcase
+                    loading={loading}
+                    onScrollToSignup={handleScrollToSignup}
+                    onDemoLogin={handleDemoLogin}
+                    onOpenWaitlist={handleOpenWaitlist}
+                    onOpenKeyModal={handleOpenKeyModal}
+                    onHiddenClick={handleHiddenClick}
+                />
             </main>
-
-            {/* Footer */}
-            <footer className="border-t border-slate-900 bg-slate-950 text-slate-500 py-10 relative z-10">
-                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs">
-                    <div className="flex items-center gap-2">
-                        <span className="font-bold text-slate-400">MIFECO</span>
-                        <span>© 2026 Autonomous Project Protocol</span>
-                    </div>
-
-                    <div className="flex items-center gap-6">
-                        <button 
-                            onClick={() => setIsWaitlistModalOpen(true)}
-                            className="hover:text-slate-300 transition-colors"
-                        >
-                            Enterprise Waitlist
-                        </button>
-                        <button 
-                            onClick={() => setIsKeyModalOpen(true)}
-                            className="hover:text-slate-300 transition-colors"
-                        >
-                            Gemini API Setup
-                        </button>
-                        <span 
-                            onClick={handleHiddenClick}
-                            className="cursor-pointer font-mono tracking-widest text-[10px] uppercase text-slate-700 hover:text-slate-500 transition-colors"
-                        >
-                            [SYS-V5.0]
-                        </span>
-                    </div>
-                </div>
-            </footer>
 
             {/* Pro Waitlist Modal */}
             {isWaitlistModalOpen && (
-                <div className="fixed inset-0 bg-black/85 backdrop-blur-md flex items-center justify-center z-50 p-4">
-                    <div className="bg-slate-900 border border-slate-800 rounded-2xl max-w-lg w-full p-6 sm:p-8 relative shadow-2xl animate-in fade-in zoom-in-95 duration-200">
+                <div className="fixed inset-0 bg-black/85 flex items-center justify-center z-50 p-4">
+                    <div className="bg-slate-900 border border-slate-800 rounded-2xl max-w-lg w-full p-6 sm:p-8 relative shadow-2xl">
                         <button 
                             onClick={() => setIsWaitlistModalOpen(false)} 
                             className="absolute top-5 right-5 text-slate-400 hover:text-white p-1"
